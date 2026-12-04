@@ -72,16 +72,29 @@
   #fin button { margin-top: 14px; font: 600 16px system-ui, sans-serif; padding: 10px 20px;
                 border: 0; border-radius: 8px; background: #ffd166; color: #222; cursor: pointer; }
   #gano { inset: 0; margin: auto; width: fit-content; height: fit-content; text-align: center;
-          padding: 22px 30px; font-size: 18px; display: none; border: 2px solid #ffd166; }
+          padding: 22px 30px; font-size: 18px; display: none; border: 2px solid #ffd166; max-width: 88vw; }
   #gano h2 { margin: 0 0 8px; font-size: 28px; color: #ffd166; }
-  #gano button { margin-top: 14px; font: 600 16px system-ui, sans-serif; padding: 10px 20px;
+  #gano button { font: 600 16px system-ui, sans-serif; padding: 10px 20px;
                  border: 0; border-radius: 8px; background: #ffd166; color: #222; cursor: pointer; }
+  #fin button, #gano button { margin: 14px 4px 0; }
+  #fin button.sec, #gano button.sec { background: #39475c; color: #fff; }
   .ctl { display: none; width: 64px; height: 64px; padding: 0; font-size: 26px; color: #fff;
          border: 2px solid #4af; cursor: pointer; touch-action: none; }
   #bIzq { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   #bDer { left: calc(88px + env(safe-area-inset-left, 0px)); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   #bSalto { right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px));
             width: 76px; height: 76px; }
+  #menu { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+          background: rgba(10, 25, 50, .55); font: 16px system-ui, sans-serif; color: #dfe6ee; }
+  #menu .caja { background: rgba(0,0,0,.72); border: 2px solid #ffd166; border-radius: 14px;
+                padding: 22px 28px; max-width: min(88vw, 460px); max-height: 92vh; overflow: auto; text-align: center; }
+  #menu h1 { margin: 0 0 4px; font-size: 30px; color: #ffd166; }
+  #menu p { margin: 0 0 16px; opacity: .85; }
+  #menu button { display: block; width: 100%; margin: 8px 0; font: 600 18px system-ui, sans-serif; padding: 12px 18px;
+                 border: 0; border-radius: 10px; background: #ffd166; color: #222; cursor: pointer; touch-action: manipulation; }
+  #menu button.sec { background: #39475c; color: #fff; font-size: 15px; }
+  #menu ul { text-align: left; margin: 14px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+  @media (max-height: 500px) { #menu h1 { font-size: 22px; } #menu ul { display: none; } #menu .caja { padding: 12px 20px; } }
 </style>
 <script>
   try { navigator.getGamepads(); }
@@ -125,14 +138,30 @@
 <button id="bDer" class="hud ctl">▶</button>
 <button id="bSalto" class="hud ctl">⤒</button>
 <div id="gano" class="hud">
-  <h2>🏆 ¡Ganaste!</h2>
+  <h2>👑 ¡Rescataste a Antonita!</h2>
   <div id="ganoTxt"></div>
   <button id="otra2">Jugar de nuevo</button>
+  <button id="menuGano" class="sec">Menú</button>
+</div>
+<div id="menu">
+  <div class="caja">
+    <h1>🏹 Resiste a los ragdolls</h1>
+    <p>Defiende el castillo y rescata a la princesa Antonita</p>
+    <button id="mJugar">▶ Jugar</button>
+    <button id="mFinal" class="sec">Practicar la etapa final</button>
+    <ul>
+      <li><b>3 etapas de olas:</b> derriba al jefe de cada una.</li>
+      <li>Pierdes si pasan 30 ragdolls o si un jefe cruza la meta.</li>
+      <li><b>Etapa final:</b> cruza las plataformas con 3 vidas, esquiva los orbes y llega hasta Antonita.</li>
+    </ul>
+  </div>
 </div>
 <div id="fin" class="hud">
   <h2>¡Fin del juego!</h2>
   <div id="finTxt"></div>
   <button id="otra">Jugar de nuevo</button>
+  <button id="reintentar" style="display:none">Reintentar etapa final</button>
+  <button id="menuFin" class="sec">Menú</button>
 </div>
 <script>
 const info = document.getElementById("info");
@@ -313,7 +342,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
   // ---------- Corredores ----------
   let corredores = [];
   const duenio = new Map();
-  let aplastados = 0, puntos = 0, pasaron = 0, velocidad = DIF.velIni, jugando = true, proximo = 2;
+  let aplastados = 0, puntos = 0, pasaron = 0, velocidad = DIF.velIni, jugando = false, proximo = 2;   // parte en el menú
   let tiempo = 0, ultimoSeg = -1, proximoJefe = DIF.jefePrimero, jefesMuertos = 0;
   let fase = "olas", tTransicion = 0;   // "olas" -> "transicion" -> "plataforma"
   const reloj = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
@@ -418,7 +447,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
                 velMult: 1, vidas: T.vidas, bolasVistas: new Set(op.bolasVistas || []),
                 aturdido: 0, flash: 0, dash: null, cdEsquive: 0,
                 tFant: 1 + rnd() * 2, intangible: false,
-                baseY: op.y || 0, quieto: !!op.quieto };
+                baseY: op.y || 0, quieto: !!op.quieto, tTiro: 2, avisado: false };
     corredores.push(c);
     partes.forEach(p => duenio.set(p.agg.body, c));
     return c;
@@ -440,8 +469,10 @@ window.addEventListener("error", e => msg("Error: " + e.message));
 
   function hud() {
     if (fase === "plataforma") {
-      info.innerHTML = "Etapa final: <b>¡llega a la bandera!</b> · Avance: <b>" + avancePlat() +
-        "%</b> · Puntos: <b>" + puntos + "</b> · Tiempo: <b>" + reloj(tiempo) + "</b>";
+      const v = Math.max(0, plat.vidas);
+      info.innerHTML = "Etapa final · Vidas: <b>" + "❤️".repeat(v) + "🖤".repeat(PLAT.vidas - v) +
+        "</b> · Avance: <b>" + avancePlat() + "%</b> · Puntos: <b>" + puntos +
+        "</b><span class='extra'> · Tiempo: <b>" + reloj(tiempo) + "</b></span>";
       hudJefe();
       return;
     }
@@ -458,9 +489,11 @@ window.addEventListener("error", e => msg("Error: " + e.message));
   function finJuego(motivo = "limite") {
     if (!jugando) return;
     jugando = false;
+    document.getElementById("reintentar").style.display = motivo === "vidas" ? "" : "none";
     S.tensarFin(); S.fin();
     document.getElementById("finTxt").innerHTML =
-      (motivo === "jefe" ? "¡El jefe cruzó la meta!" : "Pasaron " + MAX_PASAN + " ragdolls la meta.") +
+      (motivo === "jefe" ? "¡El jefe cruzó la meta!" : motivo === "vidas" ? "Te quedaste sin vidas en la etapa final."
+        : "Pasaron " + MAX_PASAN + " ragdolls la meta.") +
       "<br>Eliminaste <b>" + aplastados + "</b> · " +
       puntos + " puntos · " + jefesMuertos + " jefe" + (jefesMuertos === 1 ? "" : "s") +
       " · resististe " + reloj(tiempo) + ".<br><small>Semilla: " + SEED + "</small>";
@@ -480,8 +513,6 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     document.getElementById("gano").style.display = "none";
     hud();
   }
-  document.getElementById("otra").addEventListener("click", reiniciar);
-  document.getElementById("otra2").addEventListener("click", reiniciar);
 
   // ---------- Animación prehecha de caminar / correr ----------
   const CICLOS = {
@@ -882,7 +913,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
         if (ultima) { fase = "transicion"; tTransicion = 3; }
         aviso("👑 <b>¡Jefe derrotado!</b> Flecha del Titán <b>Nv " + nv +
               "</b>: suelta con tensión máxima (100) para usarla<br>" +
-              (ultima ? "🏹 <b>¡Olas superadas!</b> Prepárate para la etapa final…"
+              (ultima ? "🏹 <b>¡Olas superadas!</b> Antonita te espera al final del camino…"
                       : "➡️ <b>Etapa " + (jefesMuertos + 1) + " de " + DIF.etapasOlas + "</b>"), 5);
       }
       hud();
@@ -1105,7 +1136,9 @@ window.addEventListener("error", e => msg("Error: " + e.message));
   // ---------- Etapa final: plataformas (arquero en 3D que se mueve solo en un eje) ----------
   const PLAT = {
     z: -24, y: 14, ox: -34,                 // dónde flota el recorrido en el mundo
-    vel: 6, salto: 9, g: 22, radio: 0.35, meta: 68,
+    vel: 6, salto: 9, g: 22, radio: 0.35, meta: 67.5, xAntonita: 68.7,
+    vidas: 3, inmune: 1.5,                  // vidas y segundos de invulnerabilidad tras un golpe
+    alcance: 12, cadencia: [2.6, 1.4],      // los ragdolls lanzan orbes si estás cerca: cada 2.6–4 s
     // [xInicio, xFin, altura]
     tramos: [[-4, 10, 0], [12.5, 20, 0], [22, 27, 1.2], [29.5, 35, 2.4], [38, 48, 0], [50.5, 55, 1], [58, 70, 0]],
     // [x, tipo] ragdolls quietos que tapan el paso
@@ -1113,9 +1146,28 @@ window.addEventListener("error", e => msg("Error: " + e.message));
                [53, "normal"], [61.5, "normal"], [64, "normal"], [66, "tanque"]]
   };
   const plat = { listo: false, arquero: null, piernas: [], x: 0, y: 0, vy: 0, suelo: true, mira: 1, paso: 0,
-                 ultimo: PLAT.tramos[0], camX: 0, camY: 0, camGuardada: null };
+                 ultimo: PLAT.tramos[0], camX: 0, camY: 0, camGuardada: null, zoom: 1,
+                 vidas: PLAT.vidas, inmune: 0, final: false, finT: 0, cartel: false,
+                 gracias: null, mOrbe: null, mOrbeT: null };
   const teclas = { izq: false, der: false, salto: false };
+  const orbes = [];
   const avancePlat = () => Math.round(Math.min(1, Math.max(0, plat.x / PLAT.meta)) * 100);
+
+  // Antonita: la misma princesa del castillo; un "ancla" permite llevarla al final del recorrido
+  const antoRaiz = mapa.antonita && mapa.antonita.raiz;
+  const antoBase = antoRaiz ? antoRaiz.position.clone() : V(0, 0, 0);
+  const antoAncla = new BABYLON.TransformNode("antoAncla", scene);
+  if (antoRaiz) antoRaiz.parent = antoAncla;
+  const globoHelp = scene.getMeshByName("globo");
+  const moverAntonita = alFinal => {
+    if (alFinal) antoAncla.position.set(PLAT.ox + PLAT.xAntonita - antoBase.x, PLAT.y - antoBase.y, PLAT.z - antoBase.z);
+    else antoAncla.position.set(0, 0, 0);
+  };
+
+  const ayuda = [...document.querySelectorAll("#panel small")];
+  const ayudaOlas = ayuda.map(a => a.textContent);
+  const ayudaFinal = ["Etapa final · A/D o ←/→: moverte · Espacio: saltar · clic: disparar · esquiva los orbes",
+                      "Etapa final · ◀ ▶ moverte · ⤒ saltar · toca para disparar · esquiva los orbes"];
 
   function construirPlataformas() {
     if (plat.listo) return;
@@ -1131,13 +1183,33 @@ window.addEventListener("error", e => msg("Error: " + e.message));
       pasto.position.set(PLAT.ox + (a + b) / 2, PLAT.y + h - 0.05, PLAT.z);
       pasto.material = mPastoP; pasto.isPickable = false;
     }
-    // Bandera de llegada
-    const mx = PLAT.ox + PLAT.meta + 0.6;
-    const mastil = MB.CreateCylinder("mastilP", { height: 4, diameter: 0.14 }, scene);
-    mastil.position.set(mx, PLAT.y + 2, PLAT.z); mastil.material = matColor([0.9, 0.9, 0.9]); mastil.isPickable = false;
+    // Bandera detrás de Antonita
+    const mx = PLAT.ox + 69.6;
+    const mastil = MB.CreateCylinder("mastilP", { height: 4.6, diameter: 0.14 }, scene);
+    mastil.position.set(mx, PLAT.y + 2.3, PLAT.z + 0.8); mastil.material = matColor([0.9, 0.9, 0.9]); mastil.isPickable = false;
     const bandera = MB.CreatePlane("banderaP", { width: 1.5, height: 0.9 }, scene);
-    bandera.position.set(mx + 0.75, PLAT.y + 3.5, PLAT.z); bandera.isPickable = false;
-    bandera.material = matColor([1, 0.8, 0.1], [0.5, 0.35, 0]); bandera.material.backFaceCulling = false;
+    bandera.position.set(mx - 0.75, PLAT.y + 4.1, PLAT.z + 0.8); bandera.isPickable = false;
+    bandera.material = matColor([1, 0.45, 0.7], [0.5, 0.15, 0.3]); bandera.material.backFaceCulling = false;
+
+    // Globo "¡Gracias!" para el final
+    const tx = new BABYLON.DynamicTexture("txGracias", { width: 512, height: 256 }, scene, true);
+    const g = tx.getContext();
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, 512, 256);
+    g.strokeStyle = "#c0407a"; g.lineWidth = 14; g.strokeRect(7, 7, 498, 242);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#d01870"; g.font = "bold 84px system-ui, sans-serif"; g.fillText("¡Gracias!", 256, 100);
+    g.fillStyle = "#c0407a"; g.font = "bold 40px system-ui, sans-serif"; g.fillText("👑 Antonita 💖", 256, 195);
+    tx.update();
+    const mG = new BABYLON.StandardMaterial("mGracias", scene);
+    mG.emissiveTexture = tx; mG.disableLighting = true; mG.backFaceCulling = false; mG.fogEnabled = false;
+    const gracias = MB.CreatePlane("gracias", { width: 2.2, height: 1.1 }, scene);
+    gracias.material = mG; gracias.isPickable = false; gracias.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+    gracias.position.set(PLAT.ox + PLAT.xAntonita, PLAT.y + 3.7, PLAT.z);
+    gracias.setEnabled(false);
+    plat.gracias = gracias;
+
+    plat.mOrbe = matColor([0.7, 0.2, 1], [0.7, 0.15, 1]); plat.mOrbe.disableLighting = true;
+    plat.mOrbeT = matColor([1, 0.25, 0.1], [1, 0.2, 0.05]); plat.mOrbeT.disableLighting = true;
 
     // Arquero (solo visual; sus choques se calculan a mano en 2D)
     const raiz = new BABYLON.TransformNode("arquero", scene);
@@ -1184,6 +1256,51 @@ window.addEventListener("error", e => msg("Error: " + e.message));
   window.addEventListener("keyup", e => tecla(e, false));
   window.addEventListener("blur", () => { teclas.izq = teclas.der = teclas.salto = false; });
 
+  function quitarOrbe(o) {
+    const i = orbes.indexOf(o);
+    if (i >= 0) orbes.splice(i, 1);
+    o.m.dispose();
+  }
+
+  function lanzarOrbe(c) {
+    const tanque = c.tipo === "tanque";
+    const r = tanque ? 0.36 : 0.24, vel = tanque ? 5 : 7;
+    const m = BABYLON.MeshBuilder.CreateSphere("orbe", { diameter: 2 * r, segments: 8 }, scene);
+    m.material = tanque ? plat.mOrbeT : plat.mOrbe; m.isPickable = false;
+    m.position.set(c.x, c.baseY + 1.5 * c.e, PLAT.z);
+    const dx = PLAT.ox + plat.x - m.position.x, dy = PLAT.y + plat.y + 1.1 - m.position.y;
+    const l = Math.hypot(dx, dy) || 1;
+    orbes.push({ m, r, vx: dx / l * vel, vy: dy / l * vel, t: 4 });
+  }
+
+  function daniar() {
+    if (!jugando) return;
+    plat.vidas--; plat.inmune = PLAT.inmune;
+    S.golpe(true);
+    hud();
+    if (plat.vidas <= 0) finJuego("vidas");
+  }
+
+  function actualizarOrbes(dt) {
+    for (const c of corredores) {
+      if (!c.vivo || !c.quieto) continue;
+      if (Math.abs(c.x - PLAT.ox - plat.x) > PLAT.alcance) { c.tTiro = Math.max(c.tTiro, 1); c.avisado = false; continue; }
+      c.tTiro -= dt;
+      if (c.tTiro <= 0.4 && !c.avisado) { c.avisado = true; c.flash = 0.4; }   // parpadea antes de lanzar
+      if (c.tTiro <= 0) { lanzarOrbe(c); c.tTiro = PLAT.cadencia[0] + c.rng() * PLAT.cadencia[1]; c.avisado = false; }
+    }
+    for (const o of [...orbes]) {
+      o.t -= dt;
+      o.m.position.x += o.vx * dt; o.m.position.y += o.vy * dt;
+      const x = o.m.position.x - PLAT.ox, y = o.m.position.y - PLAT.y;
+      const enTramo = PLAT.tramos.some(([a, b, h]) => x > a && x < b && y < h && y > h - 1.2);
+      if (o.t <= 0 || enTramo) { quitarOrbe(o); continue; }
+      if (plat.inmune <= 0 && Math.abs(x - plat.x) < PLAT.radio + o.r && y > plat.y - o.r && y < plat.y + 2.2 + o.r) {
+        quitarOrbe(o); daniar();
+      }
+    }
+  }
+
   function iniciarPlataforma() {
     fase = "plataforma";
     [...flechas].forEach(quitarFlecha);
@@ -1198,22 +1315,31 @@ window.addEventListener("error", e => msg("Error: " + e.message));
       const c = crearCorredor(tipo, { x: PLAT.ox + x, z: PLAT.z, y: PLAT.y + h, quieto: true,
                                       rng: crearRng((SEED ^ Math.round(x * 100)) >>> 0) });
       c.rumbo = Math.PI;                    // miran hacia el arquero
+      c.tTiro = 1.5 + c.rng() * 2;
     }
     plat.x = 0; plat.y = 0; plat.vy = 0; plat.suelo = true; plat.mira = 1; plat.ultimo = PLAT.tramos[0];
+    plat.vidas = PLAT.vidas; plat.inmune = 0; plat.final = false; plat.cartel = false; plat.zoom = 1;
     plat.camX = PLAT.ox + 2.5; plat.camY = PLAT.y + 2;
     plat.camGuardada = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone() };
     plat.arquero.setEnabled(true);
+    moverAntonita(true);
+    ayuda.forEach((a, i) => { a.textContent = ayudaFinal[i] || ayudaFinal[0]; });
     if (esMovil) ctl.forEach(b => { b.style.display = "block"; });
-    aviso(esMovil
-      ? "🏹 <b>Etapa final</b>: ◀ ▶ para moverte, ⤒ para saltar · toca la pantalla para disparar · ¡llega a la bandera!"
-      : "🏹 <b>Etapa final</b>: A/D o ←/→ para moverte, Espacio para saltar · clic para disparar · ¡llega a la bandera!", 7);
+    aviso("🏹 <b>Etapa final</b>: derriba a los ragdolls, esquiva sus orbes y llega hasta <b>Antonita</b> · tienes " +
+          PLAT.vidas + " vidas", 7);
     hud();
   }
 
   function salirPlataforma() {
+    [...orbes].forEach(quitarOrbe);
     if (plat.arquero) plat.arquero.setEnabled(false);
+    if (plat.gracias) plat.gracias.setEnabled(false);
+    if (globoHelp) globoHelp.setEnabled(true);
+    moverAntonita(false);
+    plat.final = false;
     ctl.forEach(b => { b.style.display = "none"; });
     teclas.izq = teclas.der = teclas.salto = false;
+    ayuda.forEach((a, i) => { a.textContent = ayudaOlas[i]; });
     uiViento.style.display = "";
     if (esMovil) btnModo.style.display = "block";
     const g = plat.camGuardada;
@@ -1224,20 +1350,36 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     }
   }
 
+  // Final: el arquero llega donde Antonita -> pequeña escena y luego el cartel
   function ganar() {
-    if (!jugando) return;
+    if (!jugando || plat.final) return;
     jugando = false;
+    plat.final = true; plat.finT = 3.5; plat.cartel = false;
+    plat.y = PLAT.tramos[PLAT.tramos.length - 1][2]; plat.vy = 0; plat.mira = 1; plat.inmune = 0;
     cancelar();
+    [...orbes].forEach(quitarOrbe);
+    ctl.forEach(b => { b.style.display = "none"; });
+    teclas.izq = teclas.der = teclas.salto = false;
+    if (globoHelp) globoHelp.setEnabled(false);
+    plat.gracias.setEnabled(true);
     S.jefeMuerto();
+    aviso("💖 <b>¡Rescataste a la princesa Antonita!</b>", 3.5);
+    hud();
+  }
+
+  function mostrarFinal() {
     document.getElementById("ganoTxt").innerHTML =
-      "¡Llegaste a la bandera!<br>Eliminaste <b>" + aplastados + "</b> · " + puntos + " puntos · " +
-      jefesMuertos + " jefes · tiempo " + reloj(tiempo) + ".<br><small>Semilla: " + SEED + "</small>";
+      "La princesa está a salvo y el castillo resistió.<br>Eliminaste <b>" + aplastados + "</b> · " + puntos +
+      " puntos · " + jefesMuertos + " jefe" + (jefesMuertos === 1 ? "" : "s") + " · vidas " +
+      "❤️".repeat(Math.max(0, plat.vidas)) + " · tiempo " + reloj(tiempo) +
+      ".<br><b>— FIN —</b><br><small>Semilla: " + SEED + "</small>";
     document.getElementById("gano").style.display = "block";
   }
 
   function actualizarArquero(dt) {
     const R = PLAT.radio, dirX = (teclas.der ? 1 : 0) - (teclas.izq ? 1 : 0);
     if (dirX) plat.mira = dirX;
+    if (plat.inmune > 0) plat.inmune -= dt;
     let nx = plat.x + dirX * PLAT.vel * dt;
     for (const c of corredores) {           // los ragdolls en pie tapan el paso
       if (!c.vivo || !c.quieto) continue;
@@ -1258,35 +1400,66 @@ window.addEventListener("error", e => msg("Error: " + e.message));
         ny = h; plat.vy = 0; plat.suelo = true; plat.ultimo = t;
       }
     }
-    if (ny < -12) {                          // cayó al vacío: vuelve al último tramo que pisó
-      nx = plat.ultimo[0] + 0.8; ny = plat.ultimo[2]; plat.vy = 0; plat.suelo = true;
-      S.meta();
+    let cayo = false;
+    if (ny < -12) {                          // cayó al vacío: pierde una vida y vuelve al último tramo que pisó
+      nx = plat.ultimo[0] + 0.8; ny = plat.ultimo[2]; plat.vy = 0; plat.suelo = true; cayo = true;
     }
     plat.x = nx; plat.y = ny;
+    if (cayo) { S.meta(); daniar(); if (!jugando) return; }
 
     if (dirX && plat.suelo) plat.paso += dt * 10;
     const a = !plat.suelo ? 0.5 : (dirX ? Math.sin(plat.paso) * 0.7 : 0);
     plat.piernas[0].rotation.z = a; plat.piernas[1].rotation.z = -a;
-    if (nx >= PLAT.meta) ganar();
+    actualizarOrbes(dt);
+    if (jugando && nx >= PLAT.meta) ganar();
   }
 
   scene.onBeforeRenderObservable.add(() => {
     if (fase !== "plataforma") return;
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
+    let brinco = 0;
     if (jugando) actualizarArquero(dt);
-    plat.arquero.position.set(PLAT.ox + plat.x, PLAT.y + plat.y, PLAT.z);
+    else if (plat.final) {
+      plat.finT -= dt;
+      brinco = Math.abs(Math.sin(plat.finT * 7)) * 0.45;       // el arquero celebra
+      plat.piernas[0].rotation.z = plat.piernas[1].rotation.z = 0;
+      if (plat.finT <= 0 && !plat.cartel) { plat.cartel = true; mostrarFinal(); }
+    }
+    plat.arquero.position.set(PLAT.ox + plat.x, PLAT.y + plat.y + brinco, PLAT.z);
     plat.arquero.rotation.y = plat.mira > 0 ? 0 : Math.PI;
-    // Cámara lateral fija que sigue al arquero
-    plat.camX += (PLAT.ox + plat.x + 2.5 - plat.camX) * Math.min(1, dt * 5);
+    plat.arquero.setEnabled(plat.inmune <= 0 || Math.floor(plat.inmune * 12) % 2 === 0);   // parpadea si es inmune
+    // Cámara lateral fija que sigue al arquero (y se acerca en el final)
+    const objX = plat.final ? PLAT.ox + (plat.x + PLAT.xAntonita) / 2 : PLAT.ox + plat.x + 2.5;
+    plat.camX += (objX - plat.camX) * Math.min(1, dt * 5);
     plat.camY += (PLAT.y + Math.max(plat.y, -2) + 2 - plat.camY) * Math.min(1, dt * 3);
+    plat.zoom += ((plat.final ? 0.62 : 1) - plat.zoom) * Math.min(1, dt * 1.5);
     const asp = engine.getRenderWidth() / engine.getRenderHeight();
     camera.alpha = -Math.PI / 2; camera.beta = 1.42;
-    camera.radius = asp < 1 ? Math.min(45, 14 / asp) : 18;
+    camera.radius = Math.max(10.5, (asp < 1 ? Math.min(45, 14 / asp) : 18) * plat.zoom);
     camera.target.copyFromFloats(plat.camX, plat.camY, PLAT.z);
     camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;
   });
 
+  // ---------- Menú inicial ----------
+  const menu = document.getElementById("menu");
+  function empezar(final) {
+    reiniciar();                             // deja todo en cero y pone jugando = true
+    menu.style.display = "none";
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (final) { fase = "transicion"; tTransicion = 0; }
+  }
+  function irMenu() { reiniciar(); jugando = false; menu.style.display = "flex"; }
+  const alClic = (id, fn) => document.getElementById(id).addEventListener("click", fn);
+  alClic("mJugar", () => empezar(false));
+  alClic("mFinal", () => empezar(true));
+  alClic("otra", () => empezar(false));
+  alClic("otra2", () => empezar(false));
+  alClic("reintentar", () => empezar(true));
+  alClic("menuFin", irMenu);
+  alClic("menuGano", irMenu);
+
   hud();
+  menu.style.display = "flex";
 })().catch(e => msg("Error: " + e.message));
 </script>
 <script src="gameover.js"></script>

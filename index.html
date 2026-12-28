@@ -300,7 +300,8 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     dorado:   { nombre: "Dorado",   esc: 0.7,  vel: 1.9, vidas: 1, puntos: 10, desde: 45,  peso: 0.6,
                 color: [1, 0.75, 0.1], brillo: [0.5, 0.35, 0], caos: 1, desc: "raro y errático: vale 10 y da +2 flechas" },
     tanque:   { nombre: "Tanque",   esc: 1.35, vel: 0.65, vidas: 3, puntos: 3, desde: 60,  peso: 3,
-                color: [0.4, 0.4, 0.45], desc: "aguanta 3 flechazos (o 1 con potencia ≥ 85)" },
+                color: [0.4, 0.4, 0.45], explota: 5,
+                desc: "aguanta 3 flechazos (o 1 con potencia ≥ 85) y al caer explota" },
     mitosis:  { nombre: "Mitosis",  esc: 1.1,  vel: 0.9, vidas: 1, puntos: 1,  desde: 80,  peso: 3,
                 color: [0.3, 0.9, 0.4], divide: true, desc: "al caer se divide en 2 minis" },
     ninja:    { nombre: "Ninja",    esc: 0.95, vel: 1.1, vidas: 1, puntos: 3,  desde: 100, peso: 3,
@@ -706,7 +707,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
 
   // ---------- Viento: ráfagas de 10 s separadas por periodos de calma ----------
   const VIENTO = { duracion: 10, calmaMin: 5, calmaMax: 9, calmaInicial: 12,
-                   max: 18, transicion: 1.5, nStreaks: esMovil ? 35 : 70 };
+                   max: 9, transicion: 1.5, nStreaks: esMovil ? 35 : 70 };
   const viento = { actual: V(0, 0, 0), desde: V(0, 0, 0), hacia: V(0, 0, 0), t: 0, tTrans: 1, soplando: false };
   const uiViento = document.getElementById("viento");
   const uiFlecha = document.getElementById("vFlecha");
@@ -904,7 +905,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     if (jugando) {
       aplastados++;
       puntos += c.T.puntos * PODERES.multPuntos();
-      if (PODERES.otorgar(c.tipo)) S.poder();
+      if (!c.T.explota && PODERES.otorgar(c.tipo)) S.poder();
       if (c.T.jefe) {
         jefesMuertos++;
         const nv = PODERES.jefeDerrotado();
@@ -918,6 +919,8 @@ window.addEventListener("error", e => msg("Error: " + e.message));
       }
       hud();
     }
+    if (c.T.explota && jugando)     // el tanque no da poder: explota y arrasa a los que estén cerca
+      explotar(c.huesos.torso.transformNode.getAbsolutePosition().clone(), c.T.explota, "t" + (++idBola));
     if (c.T.divide && jugando) {
       for (const lado of [-1, 1]) {
         const m = crearCorredor("mini", { x: c.x, z: Math.max(-12, Math.min(12, c.z + lado * 1.2)),
@@ -1027,7 +1030,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     const n = mod.flechas;
     S.disparo(potencia, n);
     for (let i = 0; i < n; i++) {
-      const ang = (i - (n - 1) / 2) * FLECHA.abanico * GR;
+      const ang = (i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 ? 1 : -1)) * FLECHA.abanico * GR;   // 0, +1, -1, +2, -2…
       const q = BABYLON.Quaternion.RotationAxis(eje, ang);
       lanzarFlecha(origen, dir.applyRotationQuaternion(q), potencia, mod);
     }

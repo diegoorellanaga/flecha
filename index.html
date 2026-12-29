@@ -310,6 +310,11 @@ window.addEventListener("error", e => msg("Error: " + e.message));
                 color: [0.85, 0.9, 1], fantasma: true, desc: "se vuelve intangible a ratos" },
     mini:     { nombre: "Mini",     esc: 0.6,  vel: 1.5, vidas: 1, puntos: 1,  desde: Infinity, peso: 0,
                 color: [0.3, 0.9, 0.4] },
+    // Solo para la etapa de plataformas (nunca salen en las olas)
+    patrulla: { nombre: "Guardia",  esc: 1.05, vel: 1.0, vidas: 2, puntos: 3, desde: Infinity, peso: 0,
+                color: [0.5, 0.2, 0.75], desc: "patrulla su plataforma y dispara · aguanta 2 flechazos (o 1 con potencia ≥ 85)" },
+    saltarin: { nombre: "Saltarín", esc: 1.15, vel: 1.0, vidas: 3, puntos: 4, desde: Infinity, peso: 0,
+                color: [0.05, 0.65, 0.7], desc: "salta en su sitio y dispara · aguanta 3 flechazos (o 1 con potencia ≥ 85)" },
     jefe:     { nombre: "JEFE",     esc: 2.1,  vel: 0.45, vidas: 5, puntos: 25, desde: Infinity, peso: 0,
                 color: [0.55, 0.05, 0.12], brillo: [0.15, 0, 0.03], jefe: true,
                 desc: "5 flechazos para derribarlo. Si cruza la meta, pierdes" }
@@ -681,7 +686,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     for (const c of [...corredores]) {
       if (c.vivo) {
         if (c.quieto) {            // etapa de plataformas: parado en su sitio
-          animar(c, 0, 0);
+          animar(c, jugando && c.andando ? dt : 0, jugando && c.andando ? 2.2 : 0);
           if (c.flash > 0 && (c.flash -= dt) <= 0) c.ropa.emissiveColor = new BABYLON.Color3(0, 0, 0);
           else if (c.flash > 0) c.ropa.emissiveColor = new BABYLON.Color3(0.9, 0.1, 0.1);
           continue;
@@ -1149,7 +1154,8 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     alcance: 12, cadencia: [2.6, 1.4],      // los ragdolls lanzan orbes si estás cerca: cada 2.6–4 s
     tiradores: 3,                           // máximo de ragdolls que te disparan a la vez (los más cercanos)
     densIni: 0.08, densFin: 0.42,           // ragdolls por metro al principio y al final del recorrido
-    pTanqueIni: 0.1, pTanqueFin: 0.35,      // probabilidad de que sea tanque
+    pSaltarin: 0.4,                         // proporción de Saltarines (el resto son Guardias)
+    velMalo: 1.6, saltoMalo: 7, gMalo: 18,  // paso de los Guardias y salto de los Saltarines
     aparecen: 24,                           // aparecen cuando estás a esta distancia
     tramos: [], enemigos: []                // se generan al azar con la semilla
   };
@@ -1175,8 +1181,10 @@ window.addEventListener("error", e => msg("Error: " + e.message));
       let n = Math.floor(zona * mezcla(P.densIni, P.densFin, k) + r());
       n = Math.min(n, Math.floor(zona / 1.5));
       for (let j = 0; j < n; j++) {
-        const ex = ini + zona / n * (j + 0.35 + 0.3 * r());
-        enemigos.push([Math.round(ex * 100) / 100, r() < mezcla(P.pTanqueIni, P.pTanqueFin, k) ? "tanque" : "normal", alt]);
+        const paso = zona / n, ex = ini + paso * (j + 0.35 + 0.3 * r());
+        // [x, tipo, altura, límite izq. y der. de su patrulla]
+        enemigos.push([Math.round(ex * 100) / 100, r() < P.pSaltarin ? "saltarin" : "patrulla", alt,
+                       ini + paso * j + 0.1, ini + paso * (j + 1) - 0.1]);
       }
     });
     P.tramos = tramos; P.enemigos = enemigos;
@@ -1301,7 +1309,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
   }
 
   function lanzarOrbe(c) {
-    const tanque = c.tipo === "tanque";
+    const tanque = c.tipo === "saltarin";   // orbe rojo, grande y lento
     const r = tanque ? 0.36 : 0.24, vel = tanque ? 5 : 7;
     const m = BABYLON.MeshBuilder.CreateSphere("orbe", { diameter: 2 * r, segments: 8 }, scene);
     m.material = tanque ? plat.mOrbeT : plat.mOrbe; m.isPickable = false;
@@ -1342,11 +1350,35 @@ window.addEventListener("error", e => msg("Error: " + e.message));
 
   function aparecerRagdolls() {             // van apareciendo a medida que avanzas
     while (plat.pend < PLAT.enemigos.length && PLAT.enemigos[plat.pend][0] < plat.x + PLAT.aparecen) {
-      const [x, tipo, h] = PLAT.enemigos[plat.pend++];
+      const [x, tipo, h, lo, hi] = PLAT.enemigos[plat.pend++];
       const c = crearCorredor(tipo, { x: PLAT.ox + x, z: PLAT.z, y: PLAT.y + h, quieto: true,
                                       rng: crearRng((SEED ^ Math.round(x * 100)) >>> 0) });
       c.rumbo = Math.PI;                    // miran hacia el arquero
       c.tTiro = 1.5 + c.rng() * 2;
+      c.lo = PLAT.ox + lo; c.hi = PLAT.ox + hi; c.dirX = -1; c.andando = false;
+      c.y0 = c.baseY; c.salY = 0; c.salVy = 0; c.tSalto = 0.5 + c.rng() * 1.5;
+    }
+  }
+
+  function moverMalos(dt) {                  // Guardias: caminan de un lado a otro · Saltarines: saltan en su sitio
+    for (const c of corredores) {
+      if (!c.vivo || !c.quieto) continue;
+      const aturdido = c.aturdido > 0;
+      if (aturdido) c.aturdido -= dt;
+      if (c.tipo === "patrulla") {
+        c.andando = !aturdido;
+        if (aturdido) continue;
+        c.x += c.dirX * PLAT.velMalo * dt;
+        if (c.x <= c.lo) { c.x = c.lo; c.dirX = 1; } else if (c.x >= c.hi) { c.x = c.hi; c.dirX = -1; }
+        c.rumbo = c.dirX > 0 ? 0 : Math.PI;
+      } else {
+        c.rumbo = PLAT.ox + plat.x < c.x ? Math.PI : 0;        // mira al arquero
+        if (c.salY > 0 || c.salVy > 0) {
+          c.salVy -= PLAT.gMalo * dt; c.salY += c.salVy * dt;
+          if (c.salY <= 0) { c.salY = 0; c.salVy = 0; c.tSalto = 1.2 + c.rng() * 1.6; }
+        } else if ((c.tSalto -= dt) <= 0) c.salVy = PLAT.saltoMalo;
+        c.baseY = c.y0 + c.salY;
+      }
     }
   }
 
@@ -1368,7 +1400,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     plat.pend = 0; aparecerRagdolls();
     ayuda.forEach((a, i) => { a.textContent = ayudaFinal[i] || ayudaFinal[0]; });
     if (esMovil) ctl.forEach(b => { b.style.display = "block"; });
-    aviso("🏹 <b>Etapa final</b>: derriba a los ragdolls, esquiva sus orbes y llega hasta <b>Antonita</b> · tienes " +
+    aviso("🏹 <b>Etapa final</b>: derriba a los Guardias y Saltarines, esquiva sus orbes y llega hasta <b>Antonita</b> · tienes " +
           PLAT.vidas + " vidas", 7);
     hud();
   }
@@ -1454,6 +1486,7 @@ window.addEventListener("error", e => msg("Error: " + e.message));
     const a = !plat.suelo ? 0.5 : (dirX ? Math.sin(plat.paso) * 0.7 : 0);
     plat.piernas[0].rotation.z = a; plat.piernas[1].rotation.z = -a;
     aparecerRagdolls();
+    moverMalos(dt);
     actualizarOrbes(dt);
     if (jugando && nx >= PLAT.meta) ganar();
   }
